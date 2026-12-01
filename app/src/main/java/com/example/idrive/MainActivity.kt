@@ -32,20 +32,21 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import kotlin.random.Random
 
-val Bg = Brush.verticalGradient(listOf(Color(0xFF16263A), Color(0xFF04070B)))
-val Panel = Color(0xFF1B2735)
-val Sel = Brush.verticalGradient(listOf(Color(0xFF3FA9F5), Color(0xFF1666B0)))
+val Bg = Brush.verticalGradient(listOf(Color(0xFF101010), Color(0xFF000000)))
+val Panel = Color(0xFF161616)
+val Sel = Brush.verticalGradient(listOf(Color(0xFFEA5A1C), Color(0xFF9C2C08)))
 val Txt = Color(0xFFE8EEF4)
 val Dim = Color(0xFF8A9BAD)
-val Accent = Color(0xFF3FA9F5)
+val Accent = Color(0xFFEA6A2C)
 
 enum class M(val label: String, val icon: ImageVector, val subs: List<String>) {
+    MM("Multimedia", Icons.Default.PlayArrow, listOf("CD/Multimedia", "Bluetooth audio", "USB / Apps")),
+    RAD("Radio", Icons.Default.Search, listOf("FM", "AM", "DAB")),
+    TEL("Telephone", Icons.Default.Call, listOf("Telephone", "Contacts", "Call lists", "Messages", "Bluetooth")),
     NAV("Navigation", Icons.Default.Place, listOf("Map", "Enter address", "Destination list", "Traffic", "Route")),
-    ENT("Entertainment", Icons.Default.PlayArrow, listOf("FM", "AM", "DAB", "CD/Multimedia", "Bluetooth audio", "USB / Apps")),
-    COM("Communication", Icons.Default.Call, listOf("Telephone", "Contacts", "Call lists", "Messages", "Bluetooth")),
     OFF("Office", Icons.Default.Email, listOf("Calendar", "Tasks", "Notes", "Addresses")),
     CD("ConnectedDrive", Icons.Default.Star, listOf("Services", "Concierge", "Online search", "Internet", "Apps")),
-    CAR("Vehicle Info", Icons.Default.Info, listOf("Vehicle status", "Trip computer", "Check Control", "Service", "Tire pressure", "Gauges")),
+    CAR("Vehicle information", Icons.Default.Info, listOf("Vehicle status", "Trip computer", "Check Control", "Service", "Tire pressure", "Gauges")),
     SET("Settings", Icons.Default.Settings, listOf("Time / Date", "Language / Units", "Display", "Speech", "Vehicle / Lights", "Bluetooth")),
 }
 
@@ -127,7 +128,7 @@ class MainActivity : ComponentActivity() {
 fun App() {
     val sim = remember { Sim() }
     LaunchedEffect(Unit) { sim.run() }
-    var menu by remember { mutableStateOf(M.CAR) }
+    var menu by remember { mutableStateOf(M.MM) }
     var sub by remember { mutableStateOf(0) }
     var home by remember { mutableStateOf(true) }
     Column(Modifier.fillMaxSize().background(Bg)) {
@@ -245,35 +246,23 @@ fun MapView(sim: Sim) {
 
 @Composable
 fun CicMenu(selected: M, sim: Sim, onMove: (M) -> Unit, onOpen: (M) -> Unit) {
-    val all = M.values()
-    Column(Modifier.fillMaxSize().pointerInput(selected) {
-        var d = 0f
-        detectHorizontalDragGestures(onDragStart = { d = 0f }, onDragEnd = {
-            if (d > 60) onMove(all[(selected.ordinal - 1 + all.size) % all.size])
-            else if (d < -60) onMove(all[(selected.ordinal + 1) % all.size])
-        }) { _, a -> d += a }
-    }) {
-        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            all.forEach { m ->
-                val s = m == selected
-                Column(Modifier.padding(horizontal = 6.dp).clickable { if (s) onOpen(m) else onMove(m) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(if (s) 96.dp else 62.dp).clip(CircleShape)
-                        .background(if (s) Sel else Brush.verticalGradient(listOf(Color(0xFF2B3A4C), Color(0xFF111A24))))
-                        .border(1.dp, if (s) Color(0xFF9AD4FF) else Color(0xFF33465B), CircleShape), contentAlignment = Alignment.Center) {
-                        Icon(m.icon, null, tint = Txt, modifier = Modifier.size(if (s) 52.dp else 32.dp))
-                    }
-                    Text(if (s) m.label else " ", color = Txt, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
-                }
+    Row(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(150.dp).clip(CircleShape)
+                .background(Brush.radialGradient(listOf(Color(0xFF3A3A3A), Color(0xFF0A0A0A))))
+                .border(1.dp, Color(0xFF555555), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(selected.icon, null, tint = Color(0xFFDDDDDD), modifier = Modifier.size(70.dp))
             }
         }
-        Row(Modifier.fillMaxWidth().weight(1f).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(6.dp))) { MapView(sim) }
-            Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(6.dp)).background(Panel).padding(16.dp), verticalArrangement = Arrangement.Center) {
-                Text("FM", color = Dim, fontSize = 13.sp)
-                Text("BBC Radio 1", color = Txt, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Text("98.8 MHz", color = Accent, fontSize = 16.sp)
-                Spacer(Modifier.height(12.dp))
-                Text("${sim.speed} km/h  •  ${sim.fuel.toInt()} l  •  ${sim.range} km", color = Dim, fontSize = 13.sp)
+        Column(Modifier.weight(1.3f).fillMaxHeight().padding(vertical = 6.dp), verticalArrangement = Arrangement.Center) {
+            M.values().forEach { m ->
+                val s = m == selected
+                Box(Modifier.fillMaxWidth().height(40.dp)
+                    .background(if (s) Sel else Brush.verticalGradient(listOf(Color(0xFF0D0D0D), Color(0xFF0D0D0D))))
+                    .clickable { if (s) onOpen(m) else onMove(m) }.padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+                    Text(m.label, color = if (s) Color.White else Color(0xFFDDDDDD), fontSize = 18.sp)
+                }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF2A2A2A)))
             }
         }
     }
