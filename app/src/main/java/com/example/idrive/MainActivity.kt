@@ -17,6 +17,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -131,7 +133,7 @@ fun App() {
     var menu by remember { mutableStateOf(M.MM) }
     var sub by remember { mutableStateOf(0) }
     var home by remember { mutableStateOf(true) }
-    Column(Modifier.fillMaxSize().background(Bg)) {
+    Column(Modifier.fillMaxSize().background(Bg).drawBehind { swirl() }) {
         TopBar(sim, if (home) "Main menu" else menu.label)
         if (home) Box(Modifier.weight(1f).fillMaxWidth()) { CicMenu(menu, sim, { menu = it }) { menu = it; sub = 0; home = false } }
         else Row(Modifier.weight(1f).fillMaxWidth()) {
@@ -143,25 +145,53 @@ fun App() {
                 Content(menu, menu.subs[sub], sim)
             }
         }
-        Row(Modifier.fillMaxWidth().height(26.dp).background(Color(0xFF0A0F15)).padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Text("BMW 118i  •  F21", color = Dim, fontSize = 11.sp)
+        Row(Modifier.fillMaxWidth().height(40.dp).background(Color(0xFF000000)).padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Key("MENU") { home = true }
+            Key("BACK") { home = true }
+            Key("▲") { if (home) menu = M.values()[(menu.ordinal + M.values().size - 1) % M.values().size] else sub = (sub + menu.subs.size - 1) % menu.subs.size }
+            Key("▼") { if (home) menu = M.values()[(menu.ordinal + 1) % M.values().size] else sub = (sub + 1) % menu.subs.size }
+            Key("OK") { if (home) { sub = 0; home = false } }
             Spacer(Modifier.weight(1f))
-            Text("Range ${sim.range} km", color = Dim, fontSize = 11.sp)
+            Text("BMW 118i  •  F21   Range ${sim.range} km", color = Dim, fontSize = 11.sp)
         }
     }
 }
 
 @Composable
 fun TopBar(sim: Sim, title: String) {
-    Row(Modifier.fillMaxWidth().height(34.dp).background(Color(0xFF0A0F15)).padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Text(sim.time.format(DateTimeFormatter.ofPattern("HH:mm")), color = Txt, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+    Row(Modifier.fillMaxWidth().height(38.dp).padding(horizontal = 14.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFF2A2A2A)).border(1.dp, Color(0xFF444444), RoundedCornerShape(12.dp))
+            .padding(horizontal = 10.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Menu, null, tint = Txt, modifier = Modifier.size(14.dp))
+            Text("  $title", color = Txt, fontSize = 13.sp)
+            Text("   |   ", color = Dim, fontSize = 13.sp)
+            Text(sim.time.format(DateTimeFormatter.ofPattern("H:mm")), color = Txt, fontSize = 13.sp)
+        }
         Spacer(Modifier.weight(1f))
-        Text(title, color = Txt, fontSize = 15.sp)
-        Spacer(Modifier.weight(1f))
-        Text("${sim.outside}°C   ▂▄▆", color = Txt, fontSize = 13.sp)
+        Text("${sim.outside}°C", color = Txt, fontSize = 13.sp)
     }
+}
+
+@Composable
+fun Key(label: String, onClick: () -> Unit) {
+    Box(Modifier.height(30.dp).width(64.dp).clip(RoundedCornerShape(15.dp))
+        .background(Brush.verticalGradient(listOf(Color(0xFF3A3A3A), Color(0xFF151515))))
+        .border(1.dp, Color(0xFF555555), RoundedCornerShape(15.dp)).clickable { onClick() }, contentAlignment = Alignment.Center) {
+        Text(label, color = Txt, fontSize = 12.sp)
+    }
+}
+
+fun DrawScope.swirl() {
+    val w = size.width; val h = size.height
+    for (i in 0..6) {
+        val p = Path().apply {
+            moveTo(0f, h * (0.55f + i * 0.05f))
+            cubicTo(w * 0.3f, h * (0.05f + i * 0.04f), w * 0.55f, h * (0.95f - i * 0.04f), w, h * (0.35f + i * 0.05f))
+        }
+        drawPath(p, Color.White.copy(alpha = 0.06f), style = Stroke(2f))
+    }
+    drawCircle(Color.White.copy(alpha = 0.04f), radius = h * 0.55f, center = Offset(w * 0.22f, h * 0.5f))
 }
 
 @Composable
