@@ -36,7 +36,7 @@ import kotlin.random.Random
 
 val Bg = Brush.verticalGradient(listOf(Color(0xFF101010), Color(0xFF000000)))
 val Panel = Color(0xFF161616)
-val Sel = Brush.verticalGradient(listOf(Color(0xFFEA5A1C), Color(0xFF9C2C08)))
+val Sel = Brush.verticalGradient(0f to Color(0xFFF47A2E), 0.5f to Color(0xFFE2540F), 0.51f to Color(0xFFC8430A), 1f to Color(0xFFA33406))
 val Txt = Color(0xFFE8EEF4)
 val Dim = Color(0xFF8A9BAD)
 val Accent = Color(0xFFEA6A2C)
@@ -133,27 +133,30 @@ fun App() {
     var menu by remember { mutableStateOf(M.MM) }
     var sub by remember { mutableStateOf(0) }
     var home by remember { mutableStateOf(true) }
-    Column(Modifier.fillMaxSize().background(Bg).drawBehind { swirl() }) {
-        TopBar(sim, if (home) "Main menu" else menu.label)
-        if (home) Box(Modifier.weight(1f).fillMaxWidth()) { CicMenu(menu, sim, { menu = it }) { menu = it; sub = 0; home = false } }
-        else Row(Modifier.weight(1f).fillMaxWidth()) {
-            Column(Modifier.width(240.dp).fillMaxHeight().padding(8.dp)) {
-                Item("◀  Main menu", false) { home = true }
-                menu.subs.forEachIndexed { i, n -> Item(n, i == sub) { sub = i } }
-            }
-            Box(Modifier.weight(1f).fillMaxHeight().padding(8.dp).clip(RoundedCornerShape(6.dp)).background(Panel)) {
-                Content(menu, menu.subs[sub], sim)
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+        val w = if (maxWidth / maxHeight > 8f / 3f) maxHeight * (8f / 3f) else maxWidth
+        Box(Modifier.width(w).height(w * (3f / 8f)).clip(RoundedCornerShape(12.dp))
+            .border(2.dp, Color(0xFF2A2A2A), RoundedCornerShape(12.dp)).background(Bg).drawBehind { swirl() }) {
+            Column(Modifier.fillMaxSize()) {
+                TopBar(sim, if (home) "Main menu" else menu.label)
+                if (home) Box(Modifier.weight(1f).fillMaxWidth()) { CicMenu(menu, sim, { menu = it }) { menu = it; sub = 0; home = false } }
+                else Row(Modifier.weight(1f).fillMaxWidth()) {
+                    Column(Modifier.width(220.dp).fillMaxHeight().padding(6.dp)) {
+                        Item("◀  Main menu", false) { home = true }
+                        menu.subs.forEachIndexed { i, n -> Item(n, i == sub) { sub = i } }
+                    }
+                    Box(Modifier.weight(1f).fillMaxHeight().padding(6.dp).clip(RoundedCornerShape(6.dp)).background(Panel)) {
+                        Content(menu, menu.subs[sub], sim)
+                    }
+                }
             }
         }
-        Row(Modifier.fillMaxWidth().height(40.dp).background(Color(0xFF000000)).padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Key("MENU") { home = true }
             Key("BACK") { home = true }
             Key("▲") { if (home) menu = M.values()[(menu.ordinal + M.values().size - 1) % M.values().size] else sub = (sub + menu.subs.size - 1) % menu.subs.size }
             Key("▼") { if (home) menu = M.values()[(menu.ordinal + 1) % M.values().size] else sub = (sub + 1) % menu.subs.size }
             Key("OK") { if (home) { sub = 0; home = false } }
-            Spacer(Modifier.weight(1f))
-            Text("BMW 118i  •  F21   Range ${sim.range} km", color = Dim, fontSize = 11.sp)
         }
     }
 }
@@ -278,21 +281,21 @@ fun MapView(sim: Sim) {
 fun CicMenu(selected: M, sim: Sim, onMove: (M) -> Unit, onOpen: (M) -> Unit) {
     Row(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(150.dp).clip(CircleShape)
-                .background(Brush.radialGradient(listOf(Color(0xFF3A3A3A), Color(0xFF0A0A0A))))
-                .border(1.dp, Color(0xFF555555), CircleShape), contentAlignment = Alignment.Center) {
-                Icon(selected.icon, null, tint = Color(0xFFDDDDDD), modifier = Modifier.size(70.dp))
+            Box(Modifier.fillMaxHeight(0.62f).aspectRatio(1f).clip(CircleShape)
+                .background(Brush.radialGradient(listOf(Color(0xFF454545), Color(0xFF0C0C0C))))
+                .border(3.dp, Brush.verticalGradient(listOf(Color(0xFF9A9A9A), Color(0xFF1E1E1E))), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(selected.icon, null, tint = Color(0xFFE6E6E6), modifier = Modifier.fillMaxSize(0.45f))
             }
         }
-        Column(Modifier.weight(1.3f).fillMaxHeight().padding(vertical = 6.dp), verticalArrangement = Arrangement.Center) {
+        Column(Modifier.weight(1.25f).fillMaxHeight()) {
             M.values().forEach { m ->
                 val s = m == selected
-                Box(Modifier.fillMaxWidth().height(40.dp)
-                    .background(if (s) Sel else Brush.verticalGradient(listOf(Color(0xFF0D0D0D), Color(0xFF0D0D0D))))
-                    .clickable { if (s) onOpen(m) else onMove(m) }.padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
-                    Text(m.label, color = if (s) Color.White else Color(0xFFDDDDDD), fontSize = 18.sp)
+                Box(Modifier.fillMaxWidth().weight(1f)
+                    .background(if (s) Sel else Brush.verticalGradient(listOf(Color(0xFF0B0B0B), Color(0xFF0B0B0B))))
+                    .clickable { if (s) onOpen(m) else onMove(m) }.padding(start = 12.dp), contentAlignment = Alignment.CenterStart) {
+                    Text(m.label, color = if (s) Color.White else Color(0xFFE0E0E0), fontSize = 15.sp)
                 }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF2A2A2A)))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF262626)))
             }
         }
     }
