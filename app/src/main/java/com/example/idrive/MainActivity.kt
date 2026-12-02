@@ -1,6 +1,25 @@
 package com.example.idrive
 
+import android.content.Context
+import android.content.Intent
+import android.media.MediaPlayer
+import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.documentfile.provider.DocumentFile
+import org.osmdroid.config.Configuration
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.CustomZoomButtonsController
+import org.osmdroid.views.MapView as OsmView
+import org.osmdroid.views.overlay.TilesOverlay
+import java.io.File
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.*
@@ -17,6 +36,19 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.geometry.*
@@ -42,7 +74,7 @@ val Dim = Color(0xFF8A9BAD)
 val Accent = Color(0xFFEA6A2C)
 
 enum class M(val label: String, val icon: ImageVector, val subs: List<String>) {
-    MM("Multimedia", Icons.Default.PlayArrow, listOf("CD/Multimedia", "Bluetooth audio", "USB / Apps")),
+    MM("Multimedia", Icons.Default.PlayArrow, listOf("Music library", "Now playing", "Select folder", "Bluetooth audio", "USB / Apps")),
     RAD("Radio", Icons.Default.Search, listOf("FM", "AM", "DAB")),
     TEL("Telephone", Icons.Default.Call, listOf("Telephone", "Contacts", "Call lists", "Messages", "Bluetooth")),
     NAV("Navigation", Icons.Default.Place, listOf("Map", "Enter address", "Destination list", "Traffic", "Route")),
@@ -130,33 +162,91 @@ class MainActivity : ComponentActivity() {
 fun App() {
     val sim = remember { Sim() }
     LaunchedEffect(Unit) { sim.run() }
+    val ctx = LocalContext.current
+    val lib = remember { MusicLib(ctx.applicationContext) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { u -> if (u != null) lib.setFolder(u) }
+    lib.pickFolder = { picker.launch(null) }
+    LaunchedEffect(Unit) { lib.saved()?.let { lib.scan(it) } }
+    DisposableEffect(Unit) { onDispose { lib.release() } }
+    val face = remember {
+        try { FontFamily(android.graphics.Typeface.createFromAsset(ctx.assets, "font.ttf")) } catch (e: Exception) { FontFamily.SansSerif }
+    }
     var menu by remember { mutableStateOf(M.MM) }
     var sub by remember { mutableStateOf(0) }
     var home by remember { mutableStateOf(true) }
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-        val w = if (maxWidth / maxHeight > 8f / 3f) maxHeight * (8f / 3f) else maxWidth
-        Box(Modifier.width(w).height(w * (3f / 8f)).clip(RoundedCornerShape(12.dp))
-            .border(2.dp, Color(0xFF2A2A2A), RoundedCornerShape(12.dp)).background(Bg).drawBehind { swirl() }) {
-            Column(Modifier.fillMaxSize()) {
-                TopBar(sim, if (home) "Main menu" else menu.label)
-                if (home) Box(Modifier.weight(1f).fillMaxWidth()) { CicMenu(menu, sim, { menu = it }) { menu = it; sub = 0; home = false } }
-                else Row(Modifier.weight(1f).fillMaxWidth()) {
-                    Column(Modifier.width(220.dp).fillMaxHeight().padding(6.dp)) {
-                        Item("◀  Main menu", false) { home = true }
-                        menu.subs.forEachIndexed { i, n -> Item(n, i == sub) { sub = i } }
+    fun step(d: Int) {
+        if (home) menu = M.values()[(menu.ordinal + d + M.values().size) % M.values().size]
+        else sub = (sub + d + menu.subs.size) % menu.subs.size
+    }
+    ProvideTextStyle(TextStyle(fontFamily = face, letterSpacing = 0.3.sp)) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+            val avail = maxWidth - 130.dp
+            val w = if (avail / maxHeight > 8f / 3f) maxHeight * (8f / 3f) else avail
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                Box(Modifier.width(w).height(w * (3f / 8f)).clip(RoundedCornerShape(12.dp))
+                    .border(2.dp, Color(0xFF2A2A2A), RoundedCornerShape(12.dp)).background(Bg).drawBehind { swirl() }) {
+                    Column(Modifier.fillMaxSize()) {
+                        TopBar(sim, if (home) "Main menu" else menu.label)
+                        AnimatedContent(home, Modifier.weight(1f).fillMaxWidth(),
+                            transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) }, label = "page") { isHome ->
+                            if (isHome) CicMenu(menu, sim, { menu = it }) { menu = it; sub = 0; home = false }
+                            else Row(Modifier.fillMaxSize()) {
+                                Column(Modifier.width(220.dp).fillMaxHeight().padding(6.dp)) {
+                                    Item("◀  Main menu", false) { home = true }
+                                    menu.subs.forEachIndexed { i, n -> Item(n, i == sub) { sub = i } }
+                                }
+                                Box(Modifier.weight(1f).fillMaxHeight().padding(6.dp).clip(RoundedCornerShape(6.dp)).background(Panel)) {
+                                    Crossfade(sub, label = "content") { i -> Content(menu, menu.subs[i.coerceIn(0, menu.subs.size - 1)], sim, lib) }
+                                }
+                            }
+                        }
                     }
-                    Box(Modifier.weight(1f).fillMaxHeight().padding(6.dp).clip(RoundedCornerShape(6.dp)).background(Panel)) {
-                        Content(menu, menu.subs[sub], sim)
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Rotary({ step(it) }) { if (home) { sub = 0; home = false } }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Key("MENU") { home = true }
+                        Key("BACK") { home = true }
                     }
                 }
             }
         }
-        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Key("MENU") { home = true }
-            Key("BACK") { home = true }
-            Key("▲") { if (home) menu = M.values()[(menu.ordinal + M.values().size - 1) % M.values().size] else sub = (sub + menu.subs.size - 1) % menu.subs.size }
-            Key("▼") { if (home) menu = M.values()[(menu.ordinal + 1) % M.values().size] else sub = (sub + 1) % menu.subs.size }
-            Key("OK") { if (home) { sub = 0; home = false } }
+    }
+}
+
+@Composable
+fun Rotary(onStep: (Int) -> Unit, onPress: () -> Unit) {
+    var ang by remember { mutableStateOf(0f) }
+    var acc by remember { mutableStateOf(0f) }
+    val shown by animateFloatAsState(ang, tween(90), label = "rot")
+    Box(Modifier.size(100.dp)
+        .pointerInput(Unit) { detectTapGestures(onTap = { onPress() }) }
+        .pointerInput(Unit) {
+            detectDragGestures { change, _ ->
+                val c = Offset(size.width / 2f, size.height / 2f)
+                val a1 = atan2(change.previousPosition.y - c.y, change.previousPosition.x - c.x)
+                val a2 = atan2(change.position.y - c.y, change.position.x - c.x)
+                var d = Math.toDegrees((a2 - a1).toDouble()).toFloat()
+                if (d > 180f) d -= 360f
+                if (d < -180f) d += 360f
+                ang += d; acc += d
+                if (acc >= 24f) { onStep(1); acc = 0f } else if (acc <= -24f) { onStep(-1); acc = 0f }
+                change.consume()
+            }
+        }) {
+        Canvas(Modifier.fillMaxSize()) {
+            val r = size.minDimension / 2f
+            drawCircle(Brush.verticalGradient(listOf(Color(0xFF6A6A6A), Color(0xFF111111))), r)
+            rotate(shown) {
+                for (i in 0 until 24) {
+                    val t = Math.toRadians(i * 15.0)
+                    val dir = Offset(cos(t).toFloat(), sin(t).toFloat())
+                    drawLine(Color(0xFF9A9A9A), center + dir * (r * 0.84f), center + dir * (r * 0.96f), 3f)
+                }
+            }
+            drawCircle(Brush.radialGradient(listOf(Color(0xFF3C3C3C), Color(0xFF0E0E0E))), r * 0.62f)
+            drawCircle(Color(0xFF5A5A5A), r * 0.62f, style = Stroke(2f))
         }
     }
 }
@@ -178,7 +268,7 @@ fun TopBar(sim: Sim, title: String) {
 
 @Composable
 fun Key(label: String, onClick: () -> Unit) {
-    Box(Modifier.height(30.dp).width(64.dp).clip(RoundedCornerShape(15.dp))
+    Box(Modifier.height(30.dp).width(52.dp).clip(RoundedCornerShape(15.dp))
         .background(Brush.verticalGradient(listOf(Color(0xFF3A3A3A), Color(0xFF151515))))
         .border(1.dp, Color(0xFF555555), RoundedCornerShape(15.dp)).clickable { onClick() }, contentAlignment = Alignment.Center) {
         Text(label, color = Txt, fontSize = 12.sp)
@@ -207,9 +297,12 @@ fun Item(label: String, sel: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-fun Content(m: M, sub: String, sim: Sim) {
+fun Content(m: M, sub: String, sim: Sim, lib: MusicLib) {
     when {
-        sub == "Map" -> MapView(sim)
+        sub == "Map" -> OsmMap()
+        sub == "Music library" -> MusicList(lib)
+        sub == "Now playing" -> NowPlaying(lib)
+        sub == "Select folder" -> Column(Modifier.fillMaxSize()) { CicRow("Choose music folder…", "", true) { lib.pickFolder() }; CicRow(lib.status, "", false) {} }
         sub == "Gauges" -> Gauges(sim)
         m == M.CAR -> Rows(carRows(sub, sim))
         else -> Rows(detail[sub] ?: listOf("No data" to ""))
@@ -229,14 +322,19 @@ fun carRows(sub: String, s: Sim): List<Pair<String, String>> = when (sub) {
 
 @Composable
 fun Rows(r: List<Pair<String, String>>) {
-    Column(Modifier.fillMaxSize().padding(10.dp)) {
-        r.forEach { (a, b) ->
-            Row(Modifier.fillMaxWidth().height(42.dp).border(0.5.dp, Color(0xFF2A3A4C)).padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Text(a, color = Txt, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                Text(b, color = Accent, fontSize = 16.sp)
-            }
+    var sel by remember(r.size) { mutableStateOf(0) }
+    Column(Modifier.fillMaxSize()) { r.forEachIndexed { i, (a, b) -> CicRow(a, b, i == sel) { sel = i } } }
+}
+
+@Composable
+fun CicRow(label: String, value: String, selected: Boolean, onClick: () -> Unit) {
+    Column {
+        Row(Modifier.fillMaxWidth().height(38.dp).background(if (selected) Sel else Brush.verticalGradient(listOf(Color(0xFF0B0B0B), Color(0xFF0B0B0B))))
+            .clickable { onClick() }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = if (selected) Color.White else Color(0xFFE0E0E0), fontSize = 15.sp, maxLines = 1, modifier = Modifier.weight(1f))
+            Text(value, color = if (selected) Color.White else Accent, fontSize = 14.sp)
         }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF262626)))
     }
 }
 
@@ -284,19 +382,118 @@ fun CicMenu(selected: M, sim: Sim, onMove: (M) -> Unit, onOpen: (M) -> Unit) {
             Box(Modifier.fillMaxHeight(0.62f).aspectRatio(1f).clip(CircleShape)
                 .background(Brush.radialGradient(listOf(Color(0xFF454545), Color(0xFF0C0C0C))))
                 .border(3.dp, Brush.verticalGradient(listOf(Color(0xFF9A9A9A), Color(0xFF1E1E1E))), CircleShape), contentAlignment = Alignment.Center) {
-                Icon(selected.icon, null, tint = Color(0xFFE6E6E6), modifier = Modifier.fillMaxSize(0.45f))
+                Crossfade(selected, label = "icon") { m -> Icon(m.icon, null, tint = Color(0xFFE6E6E6), modifier = Modifier.size(52.dp)) }
+                Box(Modifier.fillMaxWidth().fillMaxHeight(0.5f).align(Alignment.TopCenter)
+                    .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.Transparent))))
             }
         }
         Column(Modifier.weight(1.25f).fillMaxHeight()) {
             M.values().forEach { m ->
                 val s = m == selected
-                Box(Modifier.fillMaxWidth().weight(1f)
-                    .background(if (s) Sel else Brush.verticalGradient(listOf(Color(0xFF0B0B0B), Color(0xFF0B0B0B))))
-                    .clickable { if (s) onOpen(m) else onMove(m) }.padding(start = 12.dp), contentAlignment = Alignment.CenterStart) {
-                    Text(m.label, color = if (s) Color.White else Color(0xFFE0E0E0), fontSize = 15.sp)
+                val a by animateFloatAsState(if (s) 1f else 0f, tween(160), label = "sel")
+                Box(Modifier.fillMaxWidth().weight(1f).background(Color(0xFF0B0B0B)).clickable { if (s) onOpen(m) else onMove(m) }) {
+                    Box(Modifier.matchParentSize().alpha(a).background(Sel))
+                    Text(m.label, color = if (s) Color.White else Color(0xFFE0E0E0), fontSize = 15.sp,
+                        modifier = Modifier.align(Alignment.CenterStart).padding(start = 12.dp))
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF262626)))
             }
         }
     }
+}
+
+class MusicLib(val ctx: Context) {
+    val tracks = mutableStateListOf<Pair<String, Uri>>()
+    var current by mutableStateOf(-1)
+    var playing by mutableStateOf(false)
+    var status by mutableStateOf("No folder selected")
+    var pickFolder: () -> Unit = {}
+    private var mp: MediaPlayer? = null
+    private val prefs = ctx.getSharedPreferences("idrive", Context.MODE_PRIVATE)
+
+    fun saved(): Uri? = prefs.getString("folder", null)?.let { Uri.parse(it) }
+
+    fun setFolder(uri: Uri) {
+        try { ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: Exception) {}
+        prefs.edit().putString("folder", uri.toString()).apply()
+        scan(uri)
+    }
+
+    fun scan(uri: Uri) {
+        status = "Scanning…"
+        Thread {
+            val out = mutableListOf<Pair<String, Uri>>()
+            fun walk(d: DocumentFile) {
+                d.listFiles().forEach { f ->
+                    if (f.isDirectory) walk(f)
+                    else if (f.type?.startsWith("audio/") == true) out.add((f.name ?: "Track").substringBeforeLast('.') to f.uri)
+                }
+            }
+            try { DocumentFile.fromTreeUri(ctx, uri)?.let { walk(it) } } catch (e: Exception) {}
+            out.sortBy { it.first.lowercase() }
+            Handler(Looper.getMainLooper()).post { tracks.clear(); tracks.addAll(out); status = "${out.size} tracks" }
+        }.start()
+    }
+
+    fun play(i: Int) {
+        if (i !in tracks.indices) return
+        mp?.release(); current = i
+        try {
+            mp = MediaPlayer().apply {
+                setDataSource(ctx, tracks[i].second)
+                setOnPreparedListener { it.start() }
+                setOnCompletionListener { next() }
+                prepareAsync()
+            }
+            playing = true
+        } catch (e: Exception) { playing = false; status = "Cannot play file" }
+    }
+
+    fun toggle() {
+        val p = mp
+        if (p == null) play(if (current < 0) 0 else current)
+        else if (p.isPlaying) { p.pause(); playing = false } else { p.start(); playing = true }
+    }
+    fun next() { if (tracks.isNotEmpty()) play((current + 1) % tracks.size) }
+    fun prev() { if (tracks.isNotEmpty()) play((current - 1 + tracks.size) % tracks.size) }
+    fun release() { mp?.release(); mp = null }
+}
+
+@Composable
+fun MusicList(lib: MusicLib) {
+    if (lib.tracks.isEmpty()) Column(Modifier.fillMaxSize()) { CicRow(lib.status, "", false) {}; CicRow("Go to 'Select folder' to add music", "", false) {} }
+    else LazyColumn(Modifier.fillMaxSize()) {
+        itemsIndexed(lib.tracks) { i, t -> CicRow(t.first, if (i == lib.current && lib.playing) "▶" else "", i == lib.current) { lib.play(i) } }
+    }
+}
+
+@Composable
+fun NowPlaying(lib: MusicLib) {
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(if (lib.current >= 0) lib.tracks[lib.current].first else "No track", color = Txt, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+        Text(if (lib.playing) "Playing" else "Paused", color = Accent, fontSize = 14.sp)
+        Spacer(Modifier.height(14.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Key("◀◀") { lib.prev() }; Key(if (lib.playing) "II" else "▶") { lib.toggle() }; Key("▶▶") { lib.next() }
+        }
+    }
+}
+
+@Composable
+fun OsmMap() {
+    AndroidView(factory = { c ->
+        Configuration.getInstance().apply {
+            userAgentValue = c.packageName
+            osmdroidBasePath = c.cacheDir
+            osmdroidTileCache = File(c.cacheDir, "tiles")
+        }
+        OsmView(c).apply {
+            setTileSource(TileSourceFactory.MAPNIK)
+            setMultiTouchControls(true)
+            zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
+            overlayManager.tilesOverlay.setColorFilter(TilesOverlay.INVERT_COLORS)
+            controller.setZoom(15.0)
+            controller.setCenter(GeoPoint(51.5074, -0.1278))
+        }
+    }, modifier = Modifier.fillMaxSize(), onRelease = { it.onDetach() })
 }
