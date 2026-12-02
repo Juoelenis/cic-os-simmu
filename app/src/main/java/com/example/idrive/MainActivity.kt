@@ -36,6 +36,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.draw.alpha
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -219,9 +221,10 @@ fun App() {
 fun Rotary(onStep: (Int) -> Unit, onPress: () -> Unit) {
     var ang by remember { mutableStateOf(0f) }
     var acc by remember { mutableStateOf(0f) }
+    val h = LocalHapticFeedback.current
     val shown by animateFloatAsState(ang, tween(90), label = "rot")
     Box(Modifier.size(100.dp)
-        .pointerInput(Unit) { detectTapGestures(onTap = { onPress() }) }
+        .pointerInput(Unit) { detectTapGestures(onTap = { h.performHapticFeedback(HapticFeedbackType.LongPress); onPress() }) }
         .pointerInput(Unit) {
             detectDragGestures { change, _ ->
                 val c = Offset(size.width / 2f, size.height / 2f)
@@ -231,7 +234,7 @@ fun Rotary(onStep: (Int) -> Unit, onPress: () -> Unit) {
                 if (d > 180f) d -= 360f
                 if (d < -180f) d += 360f
                 ang += d; acc += d
-                if (acc >= 24f) { onStep(1); acc = 0f } else if (acc <= -24f) { onStep(-1); acc = 0f }
+                if (acc >= 24f) { h.performHapticFeedback(HapticFeedbackType.TextHandleMove); onStep(1); acc = 0f } else if (acc <= -24f) { h.performHapticFeedback(HapticFeedbackType.TextHandleMove); onStep(-1); acc = 0f }
                 change.consume()
             }
         }) {
@@ -268,9 +271,10 @@ fun TopBar(sim: Sim, title: String) {
 
 @Composable
 fun Key(label: String, onClick: () -> Unit) {
+    val h = LocalHapticFeedback.current
     Box(Modifier.height(30.dp).width(52.dp).clip(RoundedCornerShape(15.dp))
         .background(Brush.verticalGradient(listOf(Color(0xFF3A3A3A), Color(0xFF151515))))
-        .border(1.dp, Color(0xFF555555), RoundedCornerShape(15.dp)).clickable { onClick() }, contentAlignment = Alignment.Center) {
+        .border(1.dp, Color(0xFF555555), RoundedCornerShape(15.dp)).clickable { h.performHapticFeedback(HapticFeedbackType.LongPress); onClick() }, contentAlignment = Alignment.Center) {
         Text(label, color = Txt, fontSize = 12.sp)
     }
 }
@@ -289,9 +293,10 @@ fun DrawScope.swirl() {
 
 @Composable
 fun Item(label: String, sel: Boolean, onClick: () -> Unit) {
+    val h = LocalHapticFeedback.current
     Box(Modifier.fillMaxWidth().padding(vertical = 2.dp).height(44.dp).clip(RoundedCornerShape(4.dp))
         .background(if (sel) Sel else Brush.verticalGradient(listOf(Panel, Panel)))
-        .clickable { onClick() }.padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+        .clickable { h.performHapticFeedback(HapticFeedbackType.LongPress); onClick() }.padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
         Text(label, color = Txt, fontSize = 16.sp)
     }
 }
@@ -328,9 +333,10 @@ fun Rows(r: List<Pair<String, String>>) {
 
 @Composable
 fun CicRow(label: String, value: String, selected: Boolean, onClick: () -> Unit) {
+    val h = LocalHapticFeedback.current
     Column {
         Row(Modifier.fillMaxWidth().height(38.dp).background(if (selected) Sel else Brush.verticalGradient(listOf(Color(0xFF0B0B0B), Color(0xFF0B0B0B))))
-            .clickable { onClick() }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            .clickable { h.performHapticFeedback(HapticFeedbackType.LongPress); onClick() }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(label, color = if (selected) Color.White else Color(0xFFE0E0E0), fontSize = 15.sp, maxLines = 1, modifier = Modifier.weight(1f))
             Text(value, color = if (selected) Color.White else Accent, fontSize = 14.sp)
         }
@@ -377,6 +383,7 @@ fun MapView(sim: Sim) {
 
 @Composable
 fun CicMenu(selected: M, sim: Sim, onMove: (M) -> Unit, onOpen: (M) -> Unit) {
+    val h = LocalHapticFeedback.current
     Row(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
             Box(Modifier.fillMaxHeight(0.62f).aspectRatio(1f).clip(CircleShape)
@@ -391,7 +398,7 @@ fun CicMenu(selected: M, sim: Sim, onMove: (M) -> Unit, onOpen: (M) -> Unit) {
             M.values().forEach { m ->
                 val s = m == selected
                 val a by animateFloatAsState(if (s) 1f else 0f, tween(160), label = "sel")
-                Box(Modifier.fillMaxWidth().weight(1f).background(Color(0xFF0B0B0B)).clickable { if (s) onOpen(m) else onMove(m) }) {
+                Box(Modifier.fillMaxWidth().weight(1f).background(Color(0xFF0B0B0B)).clickable { h.performHapticFeedback(HapticFeedbackType.LongPress); if (s) onOpen(m) else onMove(m) }) {
                     Box(Modifier.matchParentSize().alpha(a).background(Sel))
                     Text(m.label, color = if (s) Color.White else Color(0xFFE0E0E0), fontSize = 15.sp,
                         modifier = Modifier.align(Alignment.CenterStart).padding(start = 12.dp))
