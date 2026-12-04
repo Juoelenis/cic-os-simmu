@@ -180,6 +180,7 @@ fun App() {
     LaunchedEffect(Unit) { delay(2600); booting = false }
     val night = Ui.mode == 2 || (Ui.mode == 0 && sim.time.hour.let { it >= 19 || it < 7 })
     val dim by animateFloatAsState(if (night) 0.45f else 0f, tween(600), label = "dim")
+    val bootA by animateFloatAsState(if (booting) 1f else 0f, tween(700), label = "boot")
     fun step(d: Int) {
         if (home) menu = M.values()[(menu.ordinal + d + M.values().size) % M.values().size]
         else sub = (sub + d + menu.subs.size) % menu.subs.size
@@ -208,7 +209,7 @@ fun App() {
                         }
                     }
                     Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = dim)))
-                    AnimatedVisibility(booting, enter = fadeIn(), exit = fadeOut(tween(700))) { BootScreen() }
+                    if (bootA > 0f) Box(Modifier.matchParentSize().alpha(bootA)) { BootScreen() }
                 }
                 Spacer(Modifier.width(10.dp))
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
