@@ -176,6 +176,10 @@ fun App() {
     var menu by remember { mutableStateOf(M.MM) }
     var sub by remember { mutableStateOf(0) }
     var home by remember { mutableStateOf(true) }
+    var booting by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) { delay(2600); booting = false }
+    val night = Ui.mode == 2 || (Ui.mode == 0 && sim.time.hour.let { it >= 19 || it < 7 })
+    val dim by animateFloatAsState(if (night) 0.45f else 0f, tween(600), label = "dim")
     fun step(d: Int) {
         if (home) menu = M.values()[(menu.ordinal + d + M.values().size) % M.values().size]
         else sub = (sub + d + menu.subs.size) % menu.subs.size
@@ -203,6 +207,8 @@ fun App() {
                             }
                         }
                     }
+                    Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = dim)))
+                    AnimatedVisibility(booting, enter = fadeIn(), exit = fadeOut(tween(700))) { BootScreen() }
                 }
                 Spacer(Modifier.width(10.dp))
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -305,6 +311,7 @@ fun Item(label: String, sel: Boolean, onClick: () -> Unit) {
 fun Content(m: M, sub: String, sim: Sim, lib: MusicLib) {
     when {
         sub == "Map" -> OsmMap()
+        sub == "Display" -> Column(Modifier.fillMaxSize()) { CicRow("Night mode", listOf("Auto", "Day", "Night")[Ui.mode], true) { Ui.mode = (Ui.mode + 1) % 3 }; CicRow("Brightness", "70%", false) {}; CicRow("Split screen", "On", false) {} }
         sub == "Music library" -> MusicList(lib)
         sub == "Now playing" -> NowPlaying(lib)
         sub == "Select folder" -> Column(Modifier.fillMaxSize()) { CicRow("Choose music folder…", "", true) { lib.pickFolder() }; CicRow(lib.status, "", false) {} }
@@ -503,4 +510,21 @@ fun OsmMap() {
             controller.setCenter(GeoPoint(51.5074, -0.1278))
         }
     }, modifier = Modifier.fillMaxSize(), onRelease = { it.onDetach() })
+}
+
+object Ui { var mode by mutableStateOf(0) }
+
+@Composable
+fun BootScreen() {
+    var go by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { go = true }
+    val a by animateFloatAsState(if (go) 1f else 0f, tween(900), label = "a")
+    val wd by animateFloatAsState(if (go) 1f else 0f, tween(1600), label = "w")
+    Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("iDrive", color = Color.White.copy(alpha = a), fontSize = 34.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
+            Box(Modifier.width(200.dp * wd).height(3.dp).background(Sel))
+        }
+    }
 }
